@@ -1,10 +1,12 @@
 #!/usr/bin/python2
 # -*- coding: utf_8 -*-
 
+import os
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 import quodlibet_filesorter
-#import datetime
-#import os
 
 
 
@@ -123,6 +125,51 @@ class Nextfilenumber_test (unittest.TestCase):
 	def test_mad_values (self):
 		self.assertRaises (TM.EmptyStringError, TM.Nextfilenumber, "")
 		pass
+
+
+class Filemove_test (unittest.TestCase):
+	def setUp (self):
+		folder = tempfile.TemporaryDirectory()
+		self.addCleanup(folder.cleanup)
+		self.root = folder.name
+
+	def test_same_file_on_rescan (self):
+		origin = os.path.join(self.root, "Cover.jpg")
+		Path(origin).touch()
+		for dest in (origin, os.path.join(self.root, ".", "Cover.jpg")):
+			with self.subTest(dest=dest):
+				self.assertEqual(TM.Filemove(origin, dest), origin)
+				self.assertEqual(os.listdir(self.root), ["Cover.jpg"])
+
+	def test_case_insensitive_destination (self):
+		origin = os.path.join(self.root, "Cover.jpg")
+		dest = os.path.join(self.root, "cover.jpg")
+		Path(origin).touch()
+		if not os.path.exists(dest):
+			self.skipTest("Case-sensitive filesystem")
+		with patch.object(TM, "dummy", True):
+			self.assertEqual(TM.Filemove(origin, dest), origin)
+		self.assertEqual(TM.Filemove(origin, dest), origin)
+		self.assertEqual(os.listdir(self.root), ["Cover.jpg"])
+
+	def test_real_collision_then_rescan (self):
+		origin = os.path.join(self.root, "incoming.jpg")
+		dest = os.path.join(self.root, "cover.jpg")
+		numbered = os.path.join(self.root, "cover(0).jpg")
+		Path(origin).write_bytes(b"incoming")
+		Path(dest).write_bytes(b"existing")
+		self.assertEqual(TM.Filemove(origin, dest), numbered)
+		alias = os.path.join(self.root, ".", "cover.jpg")
+		self.assertEqual(TM.Filemove(numbered, alias), numbered)
+		self.assertEqual(Path(dest).read_bytes(), b"existing")
+		self.assertEqual(Path(numbered).read_bytes(), b"incoming")
+
+	def test_same_directory (self):
+		origin = os.path.join(self.root, "artwork")
+		os.mkdir(origin)
+		dest = os.path.join(self.root, ".", "artwork")
+		self.assertEqual(TM.Filemove(origin, dest), origin)
+		self.assertEqual(os.listdir(self.root), ["artwork"])
 
 
 if __name__ == '__main__':
