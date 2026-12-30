@@ -167,11 +167,17 @@ def Filemove (origin, dest):
 		logging.warning ('!! This should not be here, is a link !!')
 		return None
 	while itemcheck (dest) != "":
+		# An existing name can be the source itself, even with different
+		# spelling on a case-insensitive share. Check every candidate first.
+		try:
+			if origin == dest or os.path.samefile(origin, dest):
+				logging.info ("\tAlready at destination. The file remains. >> {}".format(origin))
+				return origin
+		except OSError:
+			# An unresolved link still occupies the destination name.
+			pass
 		dest = Nextfilenumber (dest)
 		logging.info ("\tObject-file already exists at destination, assigning recursively a new name. >> {}".format(dest))
-		if dest == origin:
-			logging.info ("\tFound itself while iterating a new name. The file remains.>> {}".format(dest))
-			return dest
 
 	if not dummy:
 		renameflag = False
@@ -305,8 +311,6 @@ def getqluserfolder ():
 #=====================================
 userfilegrouppingtag = 'filegroupping'  # Tag name which defines the desired path structure for the file
 
-qluserfolder  =  getqluserfolder()
-qlcfgfile     = os.path.join (qluserfolder		,'config')
 dbpathandname = f'{userfilegrouppingtag}.sqlite3'  # Sqlite3 database archive for processing
 #filepaths = [os.path.join(os.getenv('HOME'),'Music'), ]		# List of initial paths to search.
 
@@ -327,16 +331,16 @@ if dummy:
 	dummymsg = '(dummy mode)'
 	print ('** (Running in Dummy mode) **')
 
-#========== Fetch library paths ==========
-scanline = fetchtagline (qlcfgfile,'scan','=')
-librarypaths = getmetasep (scanline,':')
-print (f'libraries to read:{librarypaths}')
-
-
 #=====================================
 # Main
 #=====================================
 if __name__ == '__main__':
+	#========== Fetch library paths ==========
+	qluserfolder = getqluserfolder()
+	qlcfgfile = os.path.join (qluserfolder, 'config')
+	scanline = fetchtagline (qlcfgfile,'scan','=')
+	librarypaths = getmetasep (scanline,':')
+	print (f'libraries to read:{librarypaths}')
 	print (f'Running, this could take a while. {dummymsg}')
 
 	loginlevel = 'INFO'  # INFO ,DEBUG
